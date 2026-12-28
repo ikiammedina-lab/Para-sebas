@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Token Pirata de Fortnite (2026) · Partículas WebGL</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#090501;overflow:hidden;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+.hud{
+  position:fixed;left:50%;bottom:20px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center;
+  padding:8px 12px;border-radius:999px;
+  background:rgba(32,18,5,.58);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(255,198,84,.28);
+  box-shadow:0 8px 30px rgba(0,0,0,.5);
+  z-index:10;max-width:94vw;
+}
+.hud button{
+  appearance:none;border:1px solid rgba(255,198,84,.34);
+  background:rgba(120,72,12,.36);color:#fff6e2;
+  padding:6px 13px;border-radius:999px;font-size:12px;font-weight:600;
+  cursor:pointer;transition:background .18s,border-color .18s,transform .12s;
+  white-space:nowrap;letter-spacing:.02em;
+}
+.hud button:hover{background:rgba(195,122,22,.56);border-color:rgba(255,220,120,.78)}
+.hud button:active{transform:scale(.96)}
+.hud button.active{background:rgba(235,160,24,.58);border-color:rgba(255,232,150,.95);color:#fff}
+.badge{
+  position:fixed;left:20px;top:18px;z-index:10;
+  color:rgba(255,238,200,.86);font-size:12px;font-weight:600;
+  letter-spacing:.08em;text-transform:uppercase;
+  text-shadow:0 2px 14px rgba(255,170,20,.55);
+  user-select:none;pointer-events:none;
+}
+.badge span{color:#ffd04a}
+.hint{
+  position:fixed;right:20px;top:18px;z-index:10;
+  color:rgba(255,225,170,.54);font-size:11px;
+  user-select:none;pointer-events:none;
+  text-align:right;
+}
+@media (max-width:640px){
+  .hint{display:none}
+  .badge{font-size:11px;left:14px;top:14px}
+  .hud{bottom:14px;padding:6px 8px;gap:6px}
+  .hud button{padding:5px 10px;font-size:11px}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="badge"><span>PIRATE SHOP</span> · Token 2026</div>
+<div class="hint">Arrastra para rotar · R reiniciar · Espacio pausa</div>
+<canvas id="c"></canvas>
+<div class="hud" role="toolbar" aria-label="Controles de la animación">
+  <button id="btnReplay" type="button">↻ Reiniciar</button>
+  <button id="btnPause" type="button">❚❚ Pausar</button>
+  <button id="btnSize" type="button">✦ Partículas+</button>
+  <button id="btnSpin" type="button" class="active">⟲ Giro</button>
+</div>
+<script>
+{
+const cv = document.getElementById('c');
+const gl = cv.getContext('webgl', { antialias: true, alpha: false });
+if (!gl) {
+  document.body.insertAdjacentHTML('beforeend', '<p style="color:#fff;padding:24px;font-family:sans-serif">Tu navegador no soporta WebGL.</p>');
+} else {
+
+let seed = 202612;
+const R = () => {
+  seed |= 0;
+  seed = seed + 0x6D2B79F5 | 0;
+  let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+};
+const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const sc = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+const nrm = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const sphere = () => {
+  const z = R() * 2 - 1, a = R() * 6.283185, r = Math.sqrt(Math.max(0, 1 - z * z));
+  return [r * Math.cos(a), z, r * Math.sin(a)];
+};
+
+const S = [], L = [], G = [], S2 = [], L2 = [], G2 = [];
+let B = 0, UT = -9, KD = 0;
+
+const pt = (p, c, s, a = 1, f = p) => {
+  S.push(p[0], p[1], p[2], c[0], c[1], c[2], a, s, R(), B, KD);
+  S2.push(f[0], f[1], f[2], UT);
+};
+const gp = (p, c, s, a, f = p) => {
+  G.push(p[0], p[1], p[2], c[0], c[1], c[2], a, s, R(), B, KD);
+  G2.push(f[0], f[1], f[2], UT);
+};
+const ln = (p, q, c, a, fp = p, fq = q) => {
+  const ph = R();
+  L.push(
+    p[0], p[1], p[2], c[0], c[1], c[2], a, 1, ph, B, KD,
+    q[0], q[1], q[2], c[0], c[1], c[2], a, 1, ph, B, KD
+  );
+  L2.push(fp[0], fp[1], fp[2], UT, fq[0], fq[1], fq[2], UT);
+};
+const put = (p, c, s, a, b) => {
+  S.push(p[0], p[1], p[2], c[0], c[1], c[2], a, s, R(), b, KD);
+  S2.push(p[0], p[1], p[2], -9);
+};
+
+// Catmull-Rom spline helper
+const cr3 = (p0, p1, p2, p3, t) => {
+  const t2 = t * t, t3 = t2 * t;
+  return [0, 1, 2].map(k =>
+    0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3)
+  );
+};
+function spline(P, step = 0.008) {
+  const out = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(P.length - 1, i + 2)];
+    const m = Math.max(2, Math.ceil(len(sub(p2, p1)) / step));
+    for (let j = 0; j < m; j++) out.push(cr3(p0, p1, p2, p3, j / m));
+  }
+  out.push(P[P.length - 1]);
+  return out;
+}
+
+// Scene constants
+const WY = -1.16;
+const CC = [0, 0.06, 0];
+const LDIR = nrm([-0.42, 0.72, 0.62]);
+
+// Scatter spawn position (golden vortex)
+const spawnFrom = (p, spread = 0.62) => {
+  const ang = Math.atan2(p[1] - CC[1], p[0] - CC[0]) + (R() - 0.5) * 1.5;
+  const dist = spread + R() * 0.85;
+  return [
+    CC[0] + Math.cos(ang) * (len(sub(p, CC)) + dist),
+    CC[1] + Math.sin(ang) * (len(sub(p, CC)) + dist) * 0.86 + (R() - 0.5) * 0.35,
+    p[2] + (R() - 0.5) * 1.1
+  ];
+};
+
+// Pirate Shop Access Token (2026) golden palette
+const cBronzeDark = [0.22, 0.11, 0.02];
+const cBronzeMid  = [0.46, 0.24, 0.04];
+const cGoldDeep   = [0.78, 0.44, 0.06];
+const cGold       = [1.00, 0.70, 0.12];
+const cGoldBright = [1.00, 0.88, 0.34];
+const cCream      = [1.00, 0.96, 0.76];
+const cWhite      = [1.00, 0.99, 0.94];
+const cAmberGlow  = [1.00, 0.58, 0.10];
+
+// Polygon helpers for the Fortnite "F" emblem
+const F_POLY = [
+  [-0.125, -0.255],
+  [-0.015, -0.235],
+  [-0.015, -0.020],
+  [ 0.105, -0.020],
+  [ 0.105,  0.075],
+  [-0.015,  0.075],
+  [-0.015,  0.165],
+  [ 0.145,  0.165],
+  [ 0.145,  0.265],
+  [-0.125,  0.265]
+];
+
+function inPoly(x, y, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i][0], yi = poly[i][1];
+    const xj = poly[j][0], yj = poly[j][1];
+    const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / ((yj - yi) || 1e-9) + xi);
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function edgeDistPoly(x, y, poly) {
+  let minD = 99;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    const vx = b[0] - a[0], vy = b[1] - a[1];
+    const wx = x - a[0], wy = y - a[1];
+    const c1 = vx * wx + vy * wy;
+    const c2 = vx * vx + vy * vy || 1e-9;
+    const t = Math.max(0, Math.min(1, c1 / c2));
+    const d = Math.hypot(x - (a[0] + t * vx), y - (a[1] + t * vy));
+    if (d < minD) minD = d;
+  }
+  return minD;
+}
+
+// Seeded Voronoi sites for the faceted crystal/gold central gem dome
+const GEM_SITES = [];
+for (let i = 0; i < 22; i++) {
+  const a = R() * 6.283185;
+  const r = Math.sqrt(R()) * 0.42;
+  GEM_SITES.push([
+    Math.cos(a) * r,
+    Math.sin(a) * r,
+    0.58 + R() * 0.42
+  ]);
+}
+function facetShade(x, y) {
+  let best = 0, bestD = 99;
+  for (let i = 0; i < GEM_SITES.length; i++) {
+    const s = GEM_SITES[i];
+    const d = Math.hypot(x - s[0], y - s[1]);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  return GEM_SITES[best][2];
+}
+
+// ============================================================
+// 1. DARK BRONZE BACKING DISC (BETWEEN OUTER ARCS & GEM)
+// ============================================================
+{
+  const N = 7500;
+  for (let i = 0; i < N; i++) {
+    const a = R() * 6.283185;
+    const r = 0.47 + Math.sqrt(R()) * 0.205;
+    const z = (R() < 0.5 ? -1 : 1) * (0.042 + 0.008 * Math.sin(a * 4));
+    const p = [CC[0] + Math.cos(a) * r, CC[1] + Math.sin(a) * r, CC[2] + z];
+    const col = mix(cBronzeDark, cBronzeMid, 0.25 + 0.45 * (1 - (r - 0.47) / 0.21));
+    UT = 0.25 + R() * 0.35;
+    B = 0.35 + (a / 6.283185) * 0.55 + R() * 0.2;
+    KD = 0;
+    pt(p, col, 1.7 + R() * 0.6, 0.85, spawnFrom(p, 0.45));
+  }
+}
+
+// ============================================================
+// 2. BROKEN ASYMMETRIC OUTER GOLDEN COMPASS ARCS
+//    Matches the iconic Fortnite Pirate Shop Token silhouette:
+//    - Large sweeping right/top-right/bottom arc: -98° to +118°
+//    - Curved left arc: +154° to +214°
+//    - Floating small bottom-left chunk: +226° to +246°
+// ============================================================
+{
+  const deg = Math.PI / 180;
+  const ARCS = [
+    { a0: -98 * deg, a1: 118 * deg, rIn: 0.66, rOut: 0.805, th: 0.068, b0: 0.55, n: 12000 },
+    { a0: 154 * deg, a1: 214 * deg, rIn: 0.66, rOut: 0.805, th: 0.068, b0: 0.85, n: 3600 },
+    { a0: 226 * deg, a1: 246 * deg, rIn: 0.66, rOut: 0.785, th: 0.064, b0: 1.05, n: 1400 }
+  ];
+
+  ARCS.forEach(arc => {
+    for (let i = 0; i < arc.n; i++) {
+      const f = R();
+      const a = arc.a0 + f * (arc.a1 - arc.a0);
+      const sideSel = R();
+      let r, z, nn;
+      if (sideSel < 0.62) {
+        // Front / back beveled face
+        const sg = R() < 0.5 ? 1 : -1;
+        const u = R();
+        r = arc.rIn + u * (arc.rOut - arc.rIn);
+        // Subtle chamfer near inner and outer edges
+        const bevel = Math.min(u, 1 - u) < 0.16 ? 0.82 : 1.0;
+        z = sg * arc.th * bevel;
+        nn = nrm([Math.cos(a) * (u - 0.5) * 0.6, Math.sin(a) * (u - 0.5) * 0.6, sg]);
+      } else {
+        // Outer/inner rim wall
+        const isOut = R() < 0.55;
+        r = isOut ? arc.rOut : arc.rIn;
+        z = (R() * 2 - 1) * arc.th;
+        nn = nrm([isOut ? Math.cos(a) : -Math.cos(a), isOut ? Math.sin(a) : -Math.sin(a), 0]);
+      }
+      const p = [CC[0] + Math.cos(a) * r, CC[1] + Math.sin(a) * r, CC[2] + z];
+      const lit = Math.max(0, dot(nn, LDIR));
+      let col = mix(cGoldDeep, cGoldBright, 0.22 + 0.78 * lit);
+      if (r > arc.rOut - 0.02 || r < arc.rIn + 0.02) col = mix(col, cCream, 0.28);
+      UT = arc.b0 * 0.65 + f * 0.45 + R() * 0.2;
+      B = arc.b0 + f * 0.75 + R() * 0.2;
+      pt(p, col, 1.9 + R() * 0.65, 0.92, spawnFrom(p, 0.58));
+    }
+
+    // Crisp glowing wireframe edges on each arc segment
+    const segs = Math.max(12, Math.round((arc.a1 - arc.a0) * 32));
+    for (const sg of [-1, 1]) {
+      for (const rr of [arc.rIn, arc.rOut]) {
+        for (let k = 0; k < segs; k++) {
+          const a1 = arc.a0 + (k / segs) * (arc.a1 - arc.a0);
+          const a2 = arc.a0 + ((k + 1) / segs) * (arc.a1 - arc.a0);
+          const p1 = [CC[0] + Math.cos(a1) * rr, CC[1] + Math.sin(a1) * rr, CC[2] + sg * arc.th];
+          const p2 = [CC[0] + Math.cos(a2) * rr, CC[1] + Math.sin(a2) * rr, CC[2] + sg * arc.th];
+          UT = arc.b0 + 0.25;
+          B = arc.b0 + 0.25 + (k / segs) * 0.55;
+          ln(p1, p2, rr === arc.rOut ? cGoldBright : cGold, 0.48, spawnFrom(p1, 0.35), spawnFrom(p2, 0.35));
+        }
+      }
+      // End caps
+      for (const aa of [arc.a0, arc.a1]) {
+        const p1 = [CC[0] + Math.cos(aa) * arc.rIn, CC[1] + Math.sin(aa) * arc.rIn, CC[2] + sg * arc.th];
+        const p2 = [CC[0] + Math.cos(aa) * arc.rOut, CC[1] + Math.sin(aa) * arc.rOut, CC[2] + sg * arc.th];
+        ln(p1, p2, cCream, 0.5, spawnFrom(p1, 0.35), spawnFrom(p2, 0.35));
+      }
+    }
+  });
+}
+
+// ============================================================
+// 3. 8-POINT 3D FACETED COMPASS SPIKES
+//    4 large cardinal (N, E, S, W) + 4 smaller diagonal
+// ============================================================
+{
+  const spikes = [];
+  for (let k = 0; k < 4; k++) spikes.push({ a: k * Math.PI / 2, r0: 0.45, r1: 1.00, w: 0.14, h: 0.125, n: 2400, b0: 1.15 + k * 0.14 });
+  for (let k = 0; k < 4; k++) spikes.push({ a: Math.PI / 4 + k * Math.PI / 2, r0: 0.45, r1: 0.69, w: 0.085, h: 0.095, n: 1200, b0: 1.38 + k * 0.1 });
+
+  spikes.forEach(sp => {
+    const ca = Math.cos(sp.a), sa = Math.sin(sp.a);
+    const tx = -sa, ty = ca;
+    for (let i = 0; i < sp.n; i++) {
+      const t = Math.pow(R(), 0.78);          // 0 at base, 1 at sharp tip
+      const side = R() < 0.5 ? -1 : 1;        // Left/right facet of the ridge
+      const s = R();                          // 0 at center ridge, 1 at outer blade edge
+      const sg = R() < 0.5 ? 1 : -1;          // Front / back face
+      const r = sp.r0 + t * (sp.r1 - sp.r0);
+      const hw = sp.w * (1 - t);
+      const x = ca * r + tx * (side * s * hw);
+      const y = sa * r + ty * (side * s * hw);
+      // Raised central crest tapering to the tip
+      const z = sg * (sp.h * (1 - t * 0.88) * (1 - s * 0.78));
+      const p = [CC[0] + x, CC[1] + y, CC[2] + z];
+
+      // Iconic two-tone faceted metallic shading (one half bright gold, other half warm bronze)
+      const isLitFacet = (side * (ca + sa * 0.6) > 0) ? 0.92 : 0.34;
+      let col = mix(cGoldDeep, cGoldBright, isLitFacet * (0.72 + 0.28 * t));
+      if (s < 0.12) col = mix(col, cWhite, 0.42);
+      if (t > 0.88) col = mix(col, cWhite, 0.65);
+
+      UT = sp.b0 * 0.7 + t * 0.35;
+      B = sp.b0 + t * 0.48 + R() * 0.18;
+      pt(p, col, 1.85 + R() * 0.65, 0.96, spawnFrom(p, 0.52));
+    }
+
+    // Glowing blade ridge & edge contours
+    const tip = [CC[0] + ca * sp.r1, CC[1] + sa * sp.r1, CC[2]];
+    const bL = [CC[0] + ca * sp.r0 - tx * sp.w, CC[1] + sa * sp.r0 - ty * sp.w, CC[2]];
+    const bR = [CC[0] + ca * sp.r0 + tx * sp.w, CC[1] + sa * sp.r0 + ty * sp.w, CC[2]];
+    for (const sg of [-1, 1]) {
+      const crest = [CC[0] + ca * sp.r0, CC[1] + sa * sp.r0, CC[2] + sg * sp.h];
+      UT = sp.b0 + 0.2;
+      B = sp.b0 + 0.25;
+      ln(crest, tip, cWhite, 0.62, spawnFrom(crest, 0.3), spawnFrom(tip, 0.4));
+      ln(bL, tip, cGoldBright, 0.42, spawnFrom(bL, 0.3), spawnFrom(tip, 0.4));
+      ln(bR, tip, cGoldBright, 0.42, spawnFrom(bR, 0.3), spawnFrom(tip, 0.4));
+    }
+    // Twinkling sparkle at each spike tip
+    UT = sp.b0 + 0.45;
+    KD = 21;
+    B = sp.b0 + 0.55;
+    pt(tip, cWhite, 2.7, 0.96, spawnFrom(tip, 0.4));
+    KD = 0;
+  });
+}
+
+// ============================================================
+// 4. CENTRAL BEZEL RING & FACETED GOLDEN GEM DOME
+// ============================================================
+{
+  const R_GEM = 0.425;
+  const R_BEZ = 0.485;
+
+  // Metallic bezel framing the central gem
+  const NB = 9500;
+  for (let i = 0; i < NB; i++) {
+    const a = R() * 6.283185;
+    const u = R();
+    const r = R_GEM + u * (R_BEZ - R_GEM);
+    const sg = R() < 0.5 ? 1 : -1;
+    const arch = Math.sin(u * Math.PI);
+    const z = sg * (0.115 + arch * 0.055);
+    const p = [CC[0] + Math.cos(a) * r, CC[1] + Math.sin(a) * r, CC[2] + z];
+    const nn = nrm([Math.cos(a) * (u - 0.5), Math.sin(a) * (u - 0.5), sg * 0.85]);
+    const lit = Math.max(0, dot(nn, LDIR));
+    let col = mix(cBronzeMid, cGoldBright, 0.25 + 0.78 * lit);
+    if (u > 0.32 && u < 0.68) col = mix(col, cCream, 0.25 * lit);
+    UT = 1.2 + R() * 0.35;
+    B = 1.45 + (a / 6.283185) * 0.55 + R() * 0.18;
+    pt(p, col, 1.85 + R() * 0.65, 0.95, spawnFrom(p, 0.5));
+  }
+
+  // Bezel contour rings
+  for (const sg of [-1, 1]) {
+    for (const rr of [R_GEM, R_BEZ]) {
+      for (let k = 0; k < 96; k++) {
+        const a1 = k / 96 * 6.283185, a2 = (k + 1) / 96 * 6.283185;
+        const p1 = [CC[0] + Math.cos(a1) * rr, CC[1] + Math.sin(a1) * rr, CC[2] + sg * 0.132];
+        const p2 = [CC[0] + Math.cos(a2) * rr, CC[1] + Math.sin(a2) * rr, CC[2] + sg * 0.132];
+        UT = 1.45;
+        B = 1.65 + (k / 96) * 0.4;
+        ln(p1, p2, rr === R_GEM ? cCream : cGold, 0.48, spawnFrom(p1, 0.3), spawnFrom(p2, 0.3));
+      }
+    }
+  }
+
+  // Faceted golden dome gem (front & back)
+  for (const sg of [-1, 1]) {
+    const NG = 15500;
+    for (let i = 0; i < NG; i++) {
+      const a = R() * 6.283185;
+      const r = Math.sqrt(R()) * R_GEM;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (inPoly(x, y, F_POLY) && R() < 0.72) continue;
+
+      const u = r / R_GEM;
+      const dome = Math.sqrt(Math.max(0, 1 - u * u * 0.88));
+      const z = sg * (0.095 + dome * 0.11);
+      const p = [CC[0] + x, CC[1] + y, CC[2] + z];
+
+      // Cut crystal facet brightness + warm amber rim + glossy top-left specular dot
+      const fVal = facetShade(x, y);
+      let col = mix(cAmberGlow, cGoldBright, fVal * 0.75 + (1 - u) * 0.25);
+      if (u > 0.82) col = mix(col, cBronzeMid, (u - 0.82) * 2.4);
+      const specDist = Math.hypot(x + 0.18, y - 0.16);
+      if (specDist < 0.13 && sg > 0) col = mix(col, cWhite, Math.pow(1 - specDist / 0.13, 1.5) * 0.75);
+      const specDot = Math.hypot(x + 0.25, y - 0.14);
+      if (specDot < 0.048 && sg > 0) col = mix(col, cWhite, 0.92);
+
+      UT = 1.6 + u * 0.35 + R() * 0.2;
+      B = 1.7 + u * 0.65 + R() * 0.22;
+      pt(p, col, 2.0 + R() * 0.85, 0.86, spawnFrom(p, 0.58));
+    }
+
+    // Soft golden core halo
+    UT = -9;
+    B = 1.95;
+    gp([CC[0], CC[1], CC[2] + sg * 0.16], cGold, 360, 0.11);
+    gp([CC[0], CC[1], CC[2] + sg * 0.19], cGoldBright, 175, 0.14);
+  }
+}
+
+// ============================================================
+// 5. EMBOSSED GLOWING WHITE "F" (FRONT & BACK)
+// ============================================================
+for (const sg of [-1, 1]) {
+  const NF = 9000;
+  let placed = 0, guard = 0;
+  while (placed < NF && guard < NF * 14) {
+    guard++;
+    const x = -0.15 + R() * 0.32;
+    const y = -0.28 + R() * 0.57;
+    if (!inPoly(x, y, F_POLY)) continue;
+    placed++;
+
+    const ed = edgeDistPoly(x, y, F_POLY);
+    const bevel = Math.min(1, ed / 0.02);
+    const z = sg * (0.242 - (1 - bevel) * 0.015);
+    const p = [CC[0] + x, CC[1] + y, CC[2] + z];
+    let col = mix(cCream, cWhite, 0.65 + 0.35 * (y + 0.28));
+    if (ed < 0.014) col = mix(col, cGoldBright, 0.32);
+
+    UT = 2.0 + R() * 0.35;
+    B = 2.15 + (0.28 + y) * 0.72 + R() * 0.2;
+    pt(p, col, 2.0 + R() * 0.75, 0.98, spawnFrom(p, 0.72));
+  }
+
+  // Extruded edges & glowing white outline for "F"
+  for (let i = 0; i < F_POLY.length; i++) {
+    const a = F_POLY[i], b = F_POLY[(i + 1) % F_POLY.length];
+    const edgeLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(12, Math.round(edgeLen * 120));
+    for (let s = 0; s < steps; s++) {
+      const f = s / steps;
+      const x = a[0] + (b[0] - a[0]) * f;
+      const y = a[1] + (b[1] - a[1]) * f;
+      for (let k = 0; k < 4; k++) {
+        const z = sg * (0.195 + (k / 3) * 0.047);
+        const p = [CC[0] + x, CC[1] + y, CC[2] + z];
+        UT = 2.05;
+        B = 2.2 + (i / F_POLY.length) * 0.35;
+        pt(p, mix(cGoldBright, cWhite, k / 3), 1.55 + R() * 0.35, 0.92, spawnFrom(p, 0.55));
+      }
+      if (s % 3 === 0 && s + 3 <= steps) {
+        const f2 = (s + 3) / steps;
+        const p1 = [CC[0] + x, CC[1] + y, CC[2] + sg * 0.246];
+        const p2 = [CC[0] + a[0] + (b[0] - a[0]) * f2, CC[1] + a[1] + (b[1] - a[1]) * f2, CC[2] + sg * 0.246];
+        UT = 2.2;
+        B = 2.35 + (i / F_POLY.length) * 0.3;
+        ln(p1, p2, cWhite, 0.8, spawnFrom(p1, 0.3), spawnFrom(p2, 0.3));
+      }
+    }
+    UT = 2.25;
+    KD = 21;
+    B = 2.7 + R() * 0.35;
+    const cp = [CC[0] + a[0], CC[1] + a[1], CC[2] + sg * 0.252];
+    pt(cp, cWhite, 2.5, 0.96, spawnFrom(cp, 0.35));
+    KD = 0;
+  }
+
+  UT = -9;
+  B = 2.25;
+  gp([CC[0], CC[1] + 0.01, CC[2] + sg * 0.24], cWhite, 130, 0.22);
+}
+
+// ============================================================
+// 6. OBSIDIAN / GOLDEN WATER FLOOR & RIPPLES
+// ============================================================
+for (let i = 0; i < 8500; i++) {
+  const r = Math.pow(R(), 0.58) * 3.8;
+  const a = R() * 6.283185;
+  KD = 2;
+  B = R() * 0.45;
+  pt([Math.cos(a) * r, WY, Math.sin(a) * r * 0.9 + 0.1], mix([0.03, 0.015, 0.005], [0.12, 0.06, 0.015], R()), 1.4, 0.34);
+  KD = 0;
+}
+
+{
+  let rr = 0.25;
+  for (let r = 0; r < 8; r++) {
+    rr += 0.09 + R() * 0.1;
+    const ph = R() * 6.283185, fq = 2 + Math.floor(R() * 3);
+    for (let j = 0; j < Math.round(450 + rr * 480); j++) {
+      const a = R() * 6.283185;
+      const seg = Math.pow(0.5 + 0.5 * Math.sin(a * fq + ph + Math.sin(a * 5 + ph) * 0.8), 2.2);
+      B = 0.2 + r * 0.07;
+      const col = sc(mix(cGold, cAmberGlow, Math.pow(0.5 + 0.5 * Math.sin(a * 1.4 + ph * 2), 2)), 1.35 * (1 - r * 0.08));
+      KD = 21;
+      pt([Math.cos(a) * rr * 1.25, WY + 0.002, Math.sin(a) * rr * 0.72], col, 1.3 + R() * 0.9, (0.2 + 0.75 * seg) * Math.exp(-rr * 0.62) * 1.2);
+      KD = 0;
+    }
+  }
+}
+
+for (let k = 0; k < 5; k++) {
+  const ph = k / 5;
+  for (let j = 0; j < 90; j++) {
+    KD = 17 + j / 90 * 0.6;
+    S.push(0, WY + 0.004, 0, 1.0, 0.78, 0.28, 1, 1.9, ph, 0.4 + R(), KD);
+    S2.push(0, WY, 0, -9);
+  }
+}
+KD = 0;
+
+// ============================================================
+// 7. LAUNCH SPARK, TREASURE BURST & ORBITING RINGS
+// ============================================================
+{
+  const start = [0, WY + 0.14, 0];
+  UT = -9; B = -9;
+  for (let j = 0; j < 850; j++) {
+    const o = sphere(), tl = Math.pow(R(), 1.4);
+    KD = 41;
+    pt(add(start, sc(o, 0.04 * (1 - tl))), mix(cWhite, cGold, tl), 3.1 - tl * 1.8, 1 - tl * 0.6, [tl, 0, 0]);
+    KD = 0;
+  }
+  KD = 41.5;
+  gp(start, cGold, 250, 0.48, [0, 0, 0]);
+  gp(start, cWhite, 95, 0.9, [0, 0, 0]);
+  KD = 0;
+
+  // Golden treasure burst when token finishes assembling (t = 2.55s)
+  for (let j = 0; j < 3800; j++) {
+    const o = sphere();
+    const col = R() < 0.5 ? cGoldBright : (R() < 0.5 ? cWhite : cAmberGlow);
+    KD = 40;
+    pt(add(CC, sc(o, 0.002)), col, 1.5 + R() * 1.9, 1, CC);
+    KD = 0;
+  }
+  KD = 43;
+  gp(CC, cWhite, 1150, 0.48, CC);
+  gp(CC, cGold, 560, 0.85, CC);
+  KD = 0;
+
+  // Floor shockwave rings
+  for (let r = 0; r < 2; r++) {
+    for (let j = 0; j < 1100; j++) {
+      KD = 42;
+      S.push(0, WY + 0.005, 0, 1.0, 0.82, 0.34, 1, 1.8 + R(), r * 0.5 + R() * 0.02, -9, 42 + j / 1100 * 0.6);
+      S2.push(0, WY, 0, -9);
+    }
+  }
+  KD = 0;
+
+  // Rising golden vortex dust
+  for (let j = 0; j < 2100; j++) {
+    KD = 45;
+    const col = R() < 0.58 ? cGoldBright : (R() < 0.5 ? cWhite : cAmberGlow);
+    S.push(CC[0], CC[1], CC[2], col[0], col[1], col[2], 1, 1.8 + R() * 2.1, R(), 2.85, KD);
+    S2.push(CC[0], CC[1], CC[2], -9 - R());
+  }
+
+  // Dual orbiting treasure rings
+  for (let j = 0; j < 2800; j++) {
+    const ring = j % 2;
+    KD = 46 + ring * 0.5;
+    const col = ring ? cAmberGlow : cGoldBright;
+    S.push(CC[0], CC[1], CC[2], col[0], col[1], col[2], 0.92, 1.35 + R() * 1.6, R(), 2.95, KD);
+    S2.push(CC[0], CC[1], CC[2], -9 - R());
+  }
+  KD = 0;
+}
+
+// ============================================================
+// 8. FLOWING GOLDEN ENERGY RIBBONS
+// ============================================================
+function ribbon(ctrl, curl, n, cols, b0) {
+  let P = spline(ctrl, 0.006);
+  if (curl) {
+    const [cx, cy, cz, r0, turns, dir] = curl;
+    const last = P[P.length - 1];
+    const a0 = Math.atan2(last[1] - cy, last[0] - cx);
+    for (let i = 1; i <= 160; i++) {
+      const f = i / 160, a = a0 + dir * f * turns * 6.283185, r = r0 * (1 - f * 0.85);
+      P.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz]);
+    }
+  }
+  const m = P.length;
+  for (let j = 0; j < n; j++) {
+    const k = Math.floor(R() * m), q = P[k], f = k / m;
+    const fe = Math.min(1, f / 0.14) * Math.min(1, (1 - f) / 0.08);
+    const th = (0.012 + 0.042 * Math.sin(Math.PI * Math.min(1, f * 1.25))) * Math.pow(R(), 1.6) * (R() < 0.5 ? -1 : 1);
+    const o = sphere();
+    KD = 21.6;
+    B = b0 + f * 0.85;
+    pt([q[0] + o[0] * 0.02, q[1] + th + o[1] * 0.012, q[2] + o[2] * 0.04], cols[Math.floor(R() * cols.length)], 1.2 + R() * 1.4, (0.48 + R() * 0.5) * fe);
+    KD = 0;
+  }
+  for (let k = 0; k < 22; k++) {
+    const f = (k + 0.5) / 22, q = P[Math.floor(f * m)];
+    KD = 21.6;
+    B = b0 + f * 0.85;
+    gp(q, mix(cols[0], cAmberGlow, 0.5), 115 + R() * 80, 0.036);
+    KD = 0;
+  }
+}
+
+ribbon(
+  [[-2.55, -0.35, 0.55], [-1.95, -0.08, 0.35], [-1.48, 0.25, 0.12], [-1.22, 0.65, -0.1]],
+  [-1.46, 0.72, -0.1, 0.2, 1.2, 1],
+  2600,
+  [cGoldBright, cAmberGlow, cWhite],
+  2.45
+);
+ribbon(
+  [[1.18, -0.45, -0.25], [1.58, -0.18, 0.08], [1.95, 0.2, 0.25], [2.5, 0.55, 0.45]],
+  [2.22, 0.74, 0.4, 0.18, 1.1, -1],
+  2600,
+  [cGoldBright, cGold, cCream],
+  2.6
+);
+
+// ============================================================
+// 9. ATMOSPHERE, STARS & FLOATING TREASURE MOTES
+// ============================================================
+for (let i = 0; i < 650; i++) {
+  B = R() * 0.6;
+  pt([(R() - 0.5) * 9.5, -0.4 + R() * 3.8, -3.6 - R() * 1.2], mix([1.0, 0.88, 0.62], [1.0, 0.98, 0.92], R()), 1.4 + R() * 1.5, 0.24 + R() * 0.42);
+}
+for (let i = 0; i < 42; i++) {
+  B = 0.5; KD = 21;
+  pt([(R() - 0.5) * 8.5, 0.1 + R() * 3.0, -3.4], [1.0, 0.92, 0.65], 3.0 + R() * 1.8, 0.78);
+  KD = 0;
+}
+B = 0;
+gp([0, 0.22, -1.6], [0.42, 0.22, 0.04], 1400, 0.10);
+gp([-1.45, 0.35, -1.5], [0.34, 0.16, 0.03], 850, 0.06);
+gp([1.45, 0.22, -1.4], [0.38, 0.22, 0.04], 850, 0.06);
+
+for (let i = 0; i < 210; i++) {
+  const a = R() * 6.283185, r = 0.35 + R() * 2.5;
+  put([Math.cos(a) * r, WY + R() * 2.6, Math.sin(a) * r * 0.55], mix(cGoldBright, cWhite, R()), 1.4 + R() * 1.2, -1, 0.6 + R() * 2.2);
+}
+for (let i = 0; i < 160; i++) {
+  put([(R() - 0.5) * 5.0, WY + 0.18 + R() * 1.9, (R() - 0.5) * 2.2], mix(cGold, cAmberGlow, R()), 2.0 + R() * 1.3, -3, 1.2 + R() * 2.0);
+}
+
+// ============================================================
+// WEBGL SHADERS
+// ============================================================
+const vs = `
+attribute vec3 aP;
+attribute vec4 aC;
+attribute vec2 aS;
+attribute float aB;
+attribute vec4 aQ;
+attribute float aK;
+uniform float uBig, uT, uYaw, uPitch, uAsp, uDpr, uF, uRef, uSpin;
+varying vec4 vC;
+const float WY = -1.16;
+const vec3 CC = vec3(0., 0.06, 0.);
+
+void main() {
+  float op = clamp((uT - aQ.w) / 1.35, 0., 1.);
+  op = op * op * (3. - 2. * op);
+  vec3 p = (aQ.w > -8.) ? mix(aQ.xyz, aP, op) : aP;
+  float al = aC.a;
+  float sz = aS.x;
+  vec3 base = aC.rgb;
+
+  if (aQ.w > -8.) {
+    base = mix(base * vec3(1.0, 0.78, 0.35), base, op);
+    p += (aP - aQ.xyz) * 0.015 * sin(uT * 1.2 + aQ.w * 1.4) * op;
+  }
+
+  // Entire token (including spike tip & F corner sparkles) levitates & rotates together
+  float isCoin = clamp(step(aK, 0.5) + step(20.7, aK) * step(aK, 21.2), 0., 1.) * step(-8., aQ.w);
+  float bob = sin(uT * 1.25) * 0.032;
+
+  if (aK > 16.5 && aK < 17.7) {
+    float ang = (aK - 17.) / 0.6 * 6.283185;
+    float age = mod(uT + aS.y * 5.5, 5.5);
+    float r = 0.12 + 0.25 * age;
+    p.x += cos(ang) * r * 1.25;
+    p.z += sin(ang) * r * 0.72;
+    al *= max(0., 1. - age / 5.5) * smoothstep(0., 0.5, age) * 0.72;
+  }
+  else if (aK > 44.9 && aK < 45.5) {
+    float h2 = -9. - aQ.w;
+    float h3 = fract(h2 * 37.13 + aS.y * 11.7);
+    float age = mod(uT * 0.45 + aS.y * 7., 7.);
+    float a = h2 * 6.283185 + age * 0.68 + sin(age * 0.8 + h3 * 30.) * 0.35;
+    float r = 0.72 + age * 0.18 + 0.08 * (h3 - 0.5);
+    p = aQ.xyz + vec3(cos(a) * r, age * 0.13 + sin(age * 1.2 + h3 * 20.) * 0.07 - 0.35, sin(a) * r * 0.55);
+    al *= smoothstep(0., 0.9, age) * smoothstep(7., 4.2, age) * 0.82;
+  }
+  else if (aK > 45.9 && aK < 46.9) {
+    float rg = step(46.3, aK);
+    float ph = aS.y * 6.283185;
+    float sp = (rg > 0.5 ? -0.34 : 0.26);
+    float a = ph + uT * sp;
+    float h2 = -9. - aQ.w;
+    float jr = h2 - 0.5;
+    float jy = fract(h2 * 41.3 + aS.y * 7.7) - 0.5;
+    float rr = (rg > 0.5 ? 1.32 : 1.18) + 0.03 * sin(ph * 8. + uT * 0.8) + jr * 0.16;
+    vec3 o = vec3(cos(a) * rr, sin(a) * rr * 0.28 + jy * 0.12, sin(a) * rr * 0.68 + jr * 0.08);
+    float tl = rg > 0.5 ? 0.52 : -0.44;
+    o = vec3(o.x, o.y * cos(tl) - o.z * sin(tl), o.y * sin(tl) + o.z * cos(tl));
+    p = aQ.xyz + o + vec3(0., bob, 0.);
+    float br = pow(0.5 + 0.5 * sin(ph * 3. - uT * (rg > 0.5 ? 1.5 : 1.2)), 5.);
+    al *= 0.16 + 0.84 * br;
+    sz *= 1. + br * 0.85;
+  }
+  else if (aK > 39.9 && aK < 40.5) {
+    vec3 d = normalize(aP - aQ.xyz);
+    float tt = uT - 2.55;
+    float sp = 0.65 + 1.55 * pow(fract(aS.y * 7.31), 2.);
+    p = aQ.xyz + d * sp * (1. - exp(-tt * 1.65)) * 1.15 + vec3(0., -0.06 * tt * tt, 0.);
+    al *= step(0., tt) * smoothstep(3.2, 0.35, tt);
+  }
+  else if (aK > 40.9 && aK < 41.4) {
+    float e = clamp(uT / 2.55, 0., 1.);
+    e = e * e * (3. - 2. * e);
+    vec3 st = vec3(0., WY + 0.14, 0.);
+    float tl = aQ.x;
+    vec3 ctr = mix(st, CC, max(0., e - tl * 0.16));
+    p = ctr + (aP - st);
+    al *= step(uT, 2.58) * smoothstep(0., 0.15, uT);
+  }
+  else if (aK > 41.4 && aK < 41.7) {
+    float e = clamp(uT / 2.55, 0., 1.);
+    e = e * e * (3. - 2. * e);
+    p = mix(vec3(0., WY + 0.14, 0.), CC, e);
+    al *= step(uT, 2.58) * smoothstep(0., 0.15, uT);
+  }
+  else if (aK > 41.9 && aK < 42.7) {
+    float ang = (aK - 42.) / 0.6 * 6.283185;
+    float tt = uT - 2.55 - aS.y * 0.55;
+    float r = 0.08 + tt * 1.65;
+    p.x += cos(ang) * r * 1.3;
+    p.z += sin(ang) * r * 0.72;
+    al *= step(0., tt) * max(0., 1. - tt / 1.9) * 0.88;
+  }
+  else if (aK > 42.9 && aK < 43.5) {
+    float tt = uT - 2.55;
+    al *= exp(-tt * tt * 5.2) * step(-0.35, tt);
+  }
+  else if (al < -2.5) {
+    p += vec3(sin(uT * 0.31 + aS.y * 20.) * 0.32, sin(uT * 0.45 + aS.y * 13.) * 0.13, cos(uT * 0.27 + aS.y * 17.) * 0.25);
+    al = 1.;
+  }
+  else if (al < 0.) {
+    al = 1.;
+    float sp = 0.05 + 0.08 * fract(aS.y * 7.31);
+    float yy = mod(p.y - WY + uT * sp, 2.7);
+    p.y = yy + WY;
+    p.x += sin(uT * 0.5 + aS.y * 20.) * 0.11 * yy * 0.5;
+    p.z += cos(uT * 0.4 + aS.y * 13.) * 0.08;
+    al *= smoothstep(2.7, 1.6, yy) * smoothstep(0., 0.3, yy);
+  }
+  else if (aK > 21.5 && aK < 21.7) {
+    p += vec3(sin(uT * 0.45 + aP.y * 3. + aP.x) * 0.03, sin(uT * 0.55 + aP.x * 2.) * 0.035, 0.);
+  }
+
+  if (isCoin > 0.5) {
+    p.y += bob;
+    float cs = cos(uSpin), sn = sin(uSpin);
+    vec3 lp = p - CC;
+    p = CC + vec3(cs * lp.x + sn * lp.z, lp.y, -sn * lp.x + cs * lp.z);
+  }
+
+  if (uRef > 0.5) {
+    if ((aK > 41.9 && aK < 42.7) || (aK > 16.5 && aK < 17.7) || (aK > 21.5 && aK < 21.7) || aP.z < -2.4) {
+      al = 0.;
+    }
+    float dd = max(0., p.y - WY);
+    p.y = WY - dd * 0.62;
+    p.x += sin(p.y * 32. + uT * 1.8) * 0.018 * (0.35 + dd) + sin(p.y * 12. - uT * 1.0) * 0.012 * (0.45 + dd);
+    al *= 0.38 * exp(-dd * 1.65);
+    sz *= 1.3;
+  }
+
+  p.y += mix(0.22, 0.14, clamp(uAsp - 0.6, 0., 1.));
+
+  float cy = cos(uYaw), sy = sin(uYaw);
+  p = vec3(cy * p.x + sy * p.z, p.y, -sy * p.x + cy * p.z);
+  float cp = cos(uPitch), sp = sin(uPitch);
+  p = vec3(p.x, cp * p.y - sp * p.z, sp * p.y + cp * p.z);
+
+  float w = 3.6 - p.z;
+  float zn = clamp((w - 1.) / 7.5, 0., 1.) * 2. - 1.;
+  gl_Position = vec4(p.x * uF / uAsp, p.y * uF, zn * w, w);
+
+  float g = clamp((uT - aB) / 0.55, 0., 1.);
+  if (aK > 39.9 && aK < 43.5) g = 1.;
+  gl_PointSize = min(sz * uDpr * 3.7 / max(w, 0.4) * g * (1. + 0.42 * sin(g * 3.14159)) * uBig, 240.);
+
+  float tw = 0.88 + 0.12 * sin(uT * 1.6 + aS.y * 6.283);
+  if (aC.a < 0.) tw = 0.42 + 0.58 * abs(sin(uT * 1.8 + aS.y * 40.));
+  if (aK > 44.9 && aK < 45.5) tw = 0.42 + 0.58 * pow(abs(sin(uT * 2.2 + aS.y * 80.)), 2.);
+  if (aK > 20.5 && aK < 22.) tw = 0.18 + 0.82 * pow(abs(sin(uT * 1.5 + aS.y * 60.)), 3.);
+
+  float fog = clamp(1.32 - (w - 3.6) * 0.24, 0.35, 1.0);
+  vec3 col = base * fog + (1. - g) * vec3(1.0, 0.72, 0.25);
+  if (uRef > 0.5) col *= vec3(1.0, 0.85, 0.65);
+
+  vC = vec4(col, al * tw * g / pow(uBig, 0.85));
+}
+`;
+
+const fs = `
+precision mediump float;
+varying vec4 vC;
+uniform float uPt;
+void main() {
+  float a = 1.;
+  if (uPt > 1.5) {
+    float d = length(gl_PointCoord - 0.5);
+    a = max(0., 1. - d * 2.);
+    a *= a;
+  } else if (uPt > 0.5) {
+    float d = length(gl_PointCoord - 0.5);
+    if (d > 0.5) discard;
+    a = 1. - smoothstep(0.14, 0.5, d);
+  }
+  if (vC.a < 0.003) discard;
+  gl_FragColor = vec4(vC.rgb, vC.a * a);
+}
+`;
+
+const compile = (type, src) => {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  return s;
+};
+const pg = gl.createProgram();
+gl.attachShader(pg, compile(gl.VERTEX_SHADER, vs));
+gl.attachShader(pg, compile(gl.FRAGMENT_SHADER, fs));
+gl.linkProgram(pg);
+
+const U = {};
+['uBig', 'uT', 'uYaw', 'uPitch', 'uAsp', 'uDpr', 'uF', 'uPt', 'uRef', 'uSpin'].forEach(k => {
+  U[k] = gl.getUniformLocation(pg, k);
+});
+const A = {
+  P: gl.getAttribLocation(pg, 'aP'),
+  C: gl.getAttribLocation(pg, 'aC'),
+  S: gl.getAttribLocation(pg, 'aS'),
+  B: gl.getAttribLocation(pg, 'aB'),
+  Q: gl.getAttribLocation(pg, 'aQ'),
+  K: gl.getAttribLocation(pg, 'aK')
+};
+
+const mk = data => {
+  const b = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  return b;
+};
+
+const bind = (b, q) => {
+  gl.bindBuffer(gl.ARRAY_BUFFER, q);
+  gl.enableVertexAttribArray(A.Q);
+  gl.vertexAttribPointer(A.Q, 4, gl.FLOAT, false, 16, 0);
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  const stride = 44;
+  gl.enableVertexAttribArray(A.P);
+  gl.vertexAttribPointer(A.P, 3, gl.FLOAT, false, stride, 0);
+  gl.enableVertexAttribArray(A.C);
+  gl.vertexAttribPointer(A.C, 4, gl.FLOAT, false, stride, 12);
+  gl.enableVertexAttribArray(A.S);
+  gl.vertexAttribPointer(A.S, 2, gl.FLOAT, false, stride, 28);
+  gl.enableVertexAttribArray(A.B);
+  gl.vertexAttribPointer(A.B, 1, gl.FLOAT, false, stride, 36);
+  gl.enableVertexAttribArray(A.K);
+  gl.vertexAttribPointer(A.K, 1, gl.FLOAT, false, stride, 40);
+};
+
+const qS = mk(new Float32Array(S2)), qL = mk(new Float32Array(L2)), qG = mk(new Float32Array(G2));
+const bS = mk(new Float32Array(S)), nS = S.length / 11;
+const bL = mk(new Float32Array(L)), nL = L.length / 11;
+const bG = mk(new Float32Array(G)), nG = G.length / 11;
+
+// Warm treasure-night gradient sky
+const pk = gl.createProgram();
+gl.attachShader(pk, compile(gl.VERTEX_SHADER, 'attribute vec2 aV;varying vec2 v;void main(){v=aV;gl_Position=vec4(aV,0.999,1.);}'));
+gl.attachShader(pk, compile(gl.FRAGMENT_SHADER, `
+precision mediump float;
+varying vec2 v;
+void main() {
+  float h = v.y + 0.35;
+  vec3 top = vec3(0.020, 0.011, 0.006);
+  vec3 mid = vec3(0.055, 0.030, 0.010);
+  vec3 hor = vec3(0.095, 0.052, 0.016);
+  vec3 c = h > 0. ? mix(hor, mid, smoothstep(0., 0.52, h)) : hor * pow(smoothstep(-0.85, 0., h), 1.45);
+  c = h > 0.52 ? mix(mid, top, smoothstep(0.52, 1.3, h)) : c;
+  // Golden treasure aura behind the compass medallion
+  float d = length((v - vec2(0., 0.08)) * vec2(0.95, 1.25));
+  c += vec3(0.24, 0.13, 0.025) * exp(-d * 2.15) * 1.15;
+  c += vec3(0.02, 0.05, 0.09) * exp(-length(v - vec2(0.65, 0.35)) * 2.1);
+  gl_FragColor = vec4(c, 1.);
+}
+`));
+gl.linkProgram(pk);
+const kV = gl.getAttribLocation(pk, 'aV');
+const kB = mk(new Float32Array([-1, -1, 3, -1, -1, 3]));
+
+// Interaction state & UI bindings
+let big = false, autoSpin = true, paused = false;
+let dx = 0, dy = 0, drag = false, lx = 0, ly = 0;
+let yaw = 0, pitch = -0.14, spinAngle = 0;
+let t = 0, last = performance.now();
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+if (reduce) t = 6;
+
+const btnReplay = document.getElementById('btnReplay');
+const btnPause = document.getElementById('btnPause');
+const btnSize = document.getElementById('btnSize');
+const btnSpin = document.getElementById('btnSpin');
+
+const syncUI = () => {
+  btnPause.textContent = paused ? '▶ Reanudar' : '❚❚ Pausar';
+  btnPause.classList.toggle('active', paused);
+  btnSize.classList.toggle('active', big);
+  btnSpin.classList.toggle('active', autoSpin);
+};
+
+btnReplay.addEventListener('click', () => {
+  t = 0;
+  spinAngle = 0;
+  paused = false;
+  dx = 0;
+  dy = 0;
+  syncUI();
+});
+btnPause.addEventListener('click', () => { paused = !paused; syncUI(); });
+btnSize.addEventListener('click', () => { big = !big; syncUI(); });
+btnSpin.addEventListener('click', () => { autoSpin = !autoSpin; syncUI(); });
+
+cv.addEventListener('pointerdown', e => {
+  drag = true;
+  lx = e.clientX;
+  ly = e.clientY;
+  cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointerup', () => { drag = false; });
+cv.addEventListener('pointercancel', () => { drag = false; });
+cv.addEventListener('pointermove', e => {
+  if (!drag) return;
+  dx += (e.clientX - lx) / innerWidth * 2.6;
+  dy += (e.clientY - ly) / innerHeight * 1.4;
+  dy = Math.max(-0.55, Math.min(0.45, dy));
+  lx = e.clientX;
+  ly = e.clientY;
+});
+
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { paused = !paused; syncUI(); e.preventDefault(); }
+  if (e.code === 'KeyR') { t = 0; spinAngle = 0; paused = false; dx = 0; dy = 0; syncUI(); }
+  if (e.code === 'KeyC') { big = !big; syncUI(); }
+});
+
+const resize = () => {
+  const d = Math.min(devicePixelRatio || 1, 2);
+  cv.width = innerWidth * d;
+  cv.height = innerHeight * d;
+  gl.viewport(0, 0, cv.width, cv.height);
+};
+addEventListener('resize', resize);
+resize();
+syncUI();
+
+gl.enable(gl.DEPTH_TEST);
+gl.depthFunc(gl.LEQUAL);
+gl.enable(gl.BLEND);
+
+function render() {
+  const ow = Math.min(1, Math.max(0, (t - 2.9) / 2.2));
+  const cy_ = ow * (0.12 * Math.sin((t - 2.9) * 0.25));
+  const cp_ = -0.14 + ow * (0.045 * Math.sin(t * 0.18 + 0.7));
+  yaw += (cy_ + dx - yaw) * 0.05;
+  pitch += (cp_ + dy - pitch) * 0.05;
+
+  const ie = Math.min(1, t / 4.2);
+  const zoom = 1 + 0.14 * Math.pow(1 - ie, 3);
+  const asp = cv.width / cv.height;
+  const F = Math.min(2.55, asp * 3.6 / 2.25);
+
+  gl.clearColor(0, 0, 0, 1);
+  gl.depthMask(true);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  gl.useProgram(pk);
+  gl.disable(gl.DEPTH_TEST);
+  gl.depthMask(false);
+  gl.disable(gl.BLEND);
+  gl.bindBuffer(gl.ARRAY_BUFFER, kB);
+  gl.enableVertexAttribArray(kV);
+  gl.vertexAttribPointer(kV, 2, gl.FLOAT, false, 8, 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+  gl.enable(gl.DEPTH_TEST);
+  gl.enable(gl.BLEND);
+  gl.useProgram(pg);
+  gl.uniform1f(U.uDpr, cv.height / 900);
+  gl.uniform1f(U.uT, t);
+  gl.uniform1f(U.uYaw, yaw);
+  gl.uniform1f(U.uPitch, pitch);
+  gl.uniform1f(U.uAsp, asp);
+  gl.uniform1f(U.uF, F * zoom);
+  gl.uniform1f(U.uBig, big ? 1.75 : 1.0);
+  gl.uniform1f(U.uSpin, spinAngle);
+
+  for (const rf of [1, 0]) {
+    gl.uniform1f(U.uRef, rf);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform1f(U.uPt, 1);
+    bind(bS, qS);
+    gl.drawArrays(gl.POINTS, 0, nS);
+
+    gl.depthMask(false);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    gl.uniform1f(U.uPt, 0);
+    bind(bL, qL);
+    gl.drawArrays(gl.LINES, 0, nL);
+
+    gl.uniform1f(U.uPt, 2);
+    bind(bG, qG);
+    gl.drawArrays(gl.POINTS, 0, nG);
+  }
+}
+
+let rafId = 0;
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  if (!paused && !reduce) {
+    t += dt;
+    if (autoSpin) {
+      const spinWeight = Math.min(1, Math.max(0, (t - 3.0) / 1.5));
+      spinAngle += dt * 0.42 * spinWeight;
+    }
+  }
+  render();
+  rafId = requestAnimationFrame(frame);
+}
+if (rafId) cancelAnimationFrame(rafId);
+rafId = requestAnimationFrame(frame);
+}
+}
+</script>
+</body>
+</html>
